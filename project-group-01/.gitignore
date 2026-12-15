@@ -1,0 +1,15 @@
+# Environment variables
+.env
+website/backend/.env
+website/frontend/.env
+
+# Dependencies & build outputs
+node_modules/
+website/backend/node_modules/
+website/frontend/node_modules/
+website/frontend/dist/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
