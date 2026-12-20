@@ -140,3 +140,86 @@ INSERT INTO supplier_order_items (supplier_order_id, product_id, quantity, unit_
 (2,  9, 20,  85.00),
 (2, 10, 15, 110.00),
 (3,  1, 10,  95.00);
+
+-- ----------------------------------------------------------------------------
+-- 9. ANALYTICAL DML QUERIES (GROUP BY & HAVING)
+--    Compatible with MySQL 8.0+ ONLY_FULL_GROUP_BY mode.
+--    Note: WHERE filters rows BEFORE grouping; HAVING filters groups AFTER.
+-- ----------------------------------------------------------------------------
+
+-- 9.1 High-Value or Repeat Customers (orders >= 2 OR total spent >= 500)
+SELECT u.user_id,
+       u.full_name,
+       u.email,
+       COUNT(o.order_id) AS order_count,
+       COALESCE(SUM(o.total_amount), 0) AS total_spent,
+       MAX(o.created_at) AS last_order_at
+FROM users u
+INNER JOIN orders o ON o.customer_id = u.user_id
+WHERE o.status <> 'CANCELLED'
+GROUP BY u.user_id, u.full_name, u.email
+HAVING COUNT(o.order_id) >= 2
+    OR SUM(o.total_amount) >= 500.00
+ORDER BY total_spent DESC, order_count DESC;
+
+-- 9.2 Top-Performing Categories (category revenue >= 500)
+SELECT c.category_id,
+       c.name AS category_name,
+       SUM(oi.quantity) AS units_sold,
+       SUM(oi.quantity * oi.unit_price) AS category_revenue
+FROM categories c
+INNER JOIN products p ON p.category_id = c.category_id
+INNER JOIN order_items oi ON oi.product_id = p.product_id
+INNER JOIN orders o ON o.order_id = oi.order_id
+WHERE o.status <> 'CANCELLED'
+GROUP BY c.category_id, c.name
+HAVING SUM(oi.quantity * oi.unit_price) >= 500.00
+ORDER BY category_revenue DESC;
+
+-- 9.3 Best-Selling Products (at least 2 units sold)
+SELECT p.product_id,
+       p.sku,
+       p.name,
+       c.name AS category_name,
+       SUM(oi.quantity) AS units_sold,
+       SUM(oi.quantity * oi.unit_price) AS revenue_generated
+FROM order_items oi
+INNER JOIN orders o ON o.order_id = oi.order_id
+INNER JOIN products p ON p.product_id = oi.product_id
+INNER JOIN categories c ON c.category_id = p.category_id
+WHERE o.status <> 'CANCELLED'
+GROUP BY p.product_id, p.sku, p.name, c.name
+HAVING SUM(oi.quantity) >= 2
+ORDER BY units_sold DESC, revenue_generated DESC;
+
+-- 9.4 Promo Codes with Meaningful Discount Impact (>= 1 order AND total discount >= 50)
+SELECT pc.promo_code_id,
+       pc.code,
+       pc.discount_type,
+       COUNT(o.order_id) AS orders_count,
+       COALESCE(SUM(o.discount_amount), 0) AS total_discount_granted,
+       COALESCE(SUM(o.total_amount), 0) AS revenue_with_promo
+FROM promo_codes pc
+LEFT JOIN orders o
+    ON o.promo_code_id = pc.promo_code_id
+   AND o.status <> 'CANCELLED'
+GROUP BY pc.promo_code_id, pc.code, pc.discount_type
+HAVING COUNT(o.order_id) >= 1
+   AND COALESCE(SUM(o.discount_amount), 0) >= 50.00
+ORDER BY total_discount_granted DESC;
+
+-- 9.5 Pending Supplier Purchase Orders Above Cost Threshold (estimated cost >= 3000)
+SELECT so.supplier_order_id,
+       s.name AS supplier_name,
+       u.full_name AS requested_by,
+       COUNT(soi.supplier_order_item_id) AS line_count,
+       SUM(soi.quantity) AS total_units,
+       SUM(soi.quantity * soi.unit_cost) AS estimated_cost
+FROM supplier_orders so
+INNER JOIN suppliers s ON s.supplier_id = so.supplier_id
+INNER JOIN users u ON u.user_id = so.admin_id
+INNER JOIN supplier_order_items soi ON soi.supplier_order_id = so.supplier_order_id
+WHERE so.status = 'PENDING'
+GROUP BY so.supplier_order_id, s.name, u.full_name
+HAVING SUM(soi.quantity * soi.unit_cost) >= 3000.00
+ORDER BY estimated_cost DESC;
